@@ -1,0 +1,37 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: transcription
+          POSTGRES_PASSWORD: transcription
+          POSTGRES_DB: transcription
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U transcription -d transcription"
+          --health-interval 2s
+          --health-retries 30
+    env:
+      DATABASE_URL: postgresql+asyncpg://transcription:transcription@localhost:5432/transcription
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10
+        with:
+          version: "0.13.17"
+          python-version: "3.12"
+          enable-cache: true
+      - run: uv sync --frozen
+      - run: uv run ruff check
+      - run: uv run ruff format --check
+      - run: uv run mypy
+      - run: uv run pytest
