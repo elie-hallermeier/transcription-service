@@ -19,7 +19,7 @@ from fastapi import (
     UploadFile,
     status,
 )
-from fastapi.responses import JSONResponse, PlainTextResponse
+from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
@@ -33,6 +33,8 @@ from transcription_service.transcript_formats import to_srt, to_txt
 from transcription_service.transcription import Transcript
 
 logger = logging.getLogger(__name__)
+
+PAGE_PATH = Path(__file__).parent / "static" / "index.html"
 
 router = APIRouter()
 
@@ -59,6 +61,12 @@ def get_settings(request: Request) -> Settings:
 
 Sessions = Annotated[async_sessionmaker[AsyncSession], Depends(get_sessions)]
 AppSettings = Annotated[Settings, Depends(get_settings)]
+
+
+@router.get("/", include_in_schema=False)
+async def home_page() -> FileResponse:
+    # Browsers check for a newer page on every visit, so an upgrade shows up at once.
+    return FileResponse(PAGE_PATH, headers={"Cache-Control": "no-cache"})
 
 
 @router.get("/health")

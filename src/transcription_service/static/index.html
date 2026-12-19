@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Transcription Service</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      font-family: system-ui, sans-serif;
+      line-height: 1.5;
+    }
+    main {
+      max-width: 40rem;
+      margin: 3rem auto;
+      padding: 0 1rem;
+    }
+    #drop-zone {
+      display: block;
+      padding: 2.5rem 1rem;
+      border: 2px dashed gray;
+      border-radius: 0.5rem;
+      text-align: center;
+      cursor: pointer;
+    }
+    #drop-zone.dragging {
+      border-color: royalblue;
+      background: rgb(65 105 225 / 10%);
+    }
+    #file-input {
+      display: block;
+      margin: 1rem auto 0;
+    }
+    progress {
+      width: 100%;
+      margin-top: 1rem;
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Transcribe a recording</h1>
+    <label id="drop-zone">
+      Drop an audio or video file here, or click to choose one
+      <input type="file" id="file-input">
+    </label>
+    <progress id="upload-progress" max="1" hidden></progress>
+    <p id="status" aria-live="polite"></p>
+    <section id="result" hidden></section>
+  </main>
+  <script>
+    const fileInput = document.getElementById("file-input");
+    const dropZone = document.getElementById("drop-zone");
+    const uploadProgress = document.getElementById("upload-progress");
+    const statusLine = document.getElementById("status");
+    const result = document.getElementById("result");
+    let currentUpload = null;
+    let currentJobId = null;
+
+    function showStatus(message) {
+      // Rewriting the same text would make screen readers announce it again on every poll.
+      if (statusLine.textContent !== message) {
+        statusLine.textContent = message;
+      }
+    }
+
+    function uploadFile(file) {
+      currentUpload?.abort();
+      currentJobId = null;
+      history.replaceState(null, "", location.pathname);
+      result.hidden = true;
+      uploadProgress.value = 0;
+      uploadProgress.hidden = false;
+      showStatus("Uploading…");
+
+      const form = new FormData();
+      form.append("file", file);
+      const request = new XMLHttpRequest();
+      currentUpload = request;
+      request.open("POST", "/api/transcriptions");
+      request.responseType = "json";
+      request.upload.onprogress = (event) => {
+        uploadProgress.value = event.loaded / event.total;
+      };
+      request.upload.onload = () => showStatus("Checking the file…");
+      request.onload = () => {
+        uploadProgress.hidden = true;
+        if (request.status === 202) {
+          followJob(request.response.id);
+        } else {
+          const detail = request.response?.detail;
+          showStatus(typeof detail === "string" ? detail : `The upload failed (HTTP ${request.status}).`);
+        }
+      };
+      request.onerror = () => {
+        uploadProgress.hidden = true;
+        showStatus("The upload failed. Check your connection and try again.");
+      };
+      request.send(form);
+    }
+
+    async function followJob(jobId) {
+      currentJobId = jobId;
+      location.hash = jobId;
+      while (jobId === currentJobId) {
+        let response = null;
+        try {
+          response = await fetch(`/api/transcriptions/${encodeURIComponent(jobId)}`);
+        } catch {
+          // The server is unreachable: the status below says so and the next poll retries.
+        }
+        if (jobId !== currentJobId) {
+          return;
+        }
+        if (response?.status === 404 || response?.status === 422) {
+          showStatus("Transcription not found.");
+          return;
+        }
+        if (!response?.ok) {
+          showStatus("Can't reach the server. Retrying…");
+        } else {
+          const job = await response.json();
+          if (job.status === "queued") {
+            showStatus("Queued, waiting for a worker");
+          } else if (job.status === "processing") {
+            showStatus(`Transcribing ${Math.round(job.progress * 100)}%`);
+          } else if (job.status === "completed") {
+            showStatus("Done");
+            showTranscript(jobId, job.transcript);
+            return;
+          } else {
+            showStatus(job.error);
+            return;
+          }
+        }
+        await new Promise((resolve) => setTimeout(resolve, 1000));
+      }
+    }
+
+    function showTranscript(jobId, transcript) {
+      result.textContent = transcript.text;
+      result.hidden = false;
+    }
+
+    fileInput.addEventListener("change", () => {
+      if (fileInput.files.length > 0) {
+        uploadFile(fileInput.files[0]);
+        // Lets the same file be chosen again, e.g. to retry a failed upload.
+        fileInput.value = "";
+      }
+    });
+    // Drops anywhere on the page count, so a near miss doesn't make the browser open the file.
+    document.addEventListener("dragover", (event) => {
+      event.preventDefault();
+      dropZone.classList.add("dragging");
+    });
+    document.addEventListener("dragleave", () => dropZone.classList.remove("dragging"));
+    document.addEventListener("drop", (event) => {
+      event.preventDefault();
+      dropZone.classList.remove("dragging");
+      if (event.dataTransfer.files.length > 0) {
+        uploadFile(event.dataTransfer.files[0]);
+      }
+    });
+
+    if (location.hash.length > 1) {
+      followJob(location.hash.slice(1));
+    }
+  </script>
+</body>
+</html>
