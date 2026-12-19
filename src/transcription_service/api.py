@@ -6,9 +6,10 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request, status
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from transcription_service.config import Settings
+from transcription_service.database import open_database
 
 logger = logging.getLogger(__name__)
 
@@ -35,10 +36,9 @@ def create_app() -> FastAPI:
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
-        engine = create_async_engine(settings.database_url)
-        app.state.sessions = async_sessionmaker(engine)
-        yield
-        await engine.dispose()
+        async with open_database(settings.database_url) as sessions:
+            app.state.sessions = sessions
+            yield
 
     app = FastAPI(title="Transcription Service", lifespan=lifespan)
     app.include_router(router)

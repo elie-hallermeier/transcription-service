@@ -4,6 +4,7 @@ version = "0.1.0"
 description = "Upload an audio or video file and get back a timestamped transcript."
 requires-python = ">=3.12,<3.13"
 dependencies = [
+    "alembic>=1.20.1",
     "asyncpg>=0.32.0",
     # faster-whisper 1.2.1 calls av.open(metadata_errors=...), which PyAV 19 removed.
     "av>=18.1.1,<19",
