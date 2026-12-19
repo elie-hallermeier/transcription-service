@@ -34,6 +34,8 @@ services:
     <<: *app
     ports:
       - "${API_PORT:-8000}:8000"
+    volumes:
+      - media:/data/media
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -42,6 +44,18 @@ services:
       interval: 5s
       timeout: 5s
       retries: 5
+
+  worker:
+    <<: *app
+    command: ["python", "-m", "transcription_service.worker"]
+    init: true
+    restart: unless-stopped
+    volumes:
+      - media:/data/media
+      - models:/data/models
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
 
   test-db:
     <<: *postgres
@@ -62,3 +76,5 @@ services:
 
 volumes:
   postgres-data:
+  media:
+  models:
