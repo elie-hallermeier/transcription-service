@@ -84,11 +84,11 @@ def test_probe_returns_the_duration_of_a_video_with_sound(tmp_path: Path) -> Non
     assert read_audio_duration_seconds(video_path) == pytest.approx(1.0, abs=0.1)
 
 
-def test_probe_returns_no_duration_when_the_header_has_none(tmp_path: Path) -> None:
+def test_probe_measures_the_duration_when_the_header_has_none(tmp_path: Path) -> None:
     recording_path = tmp_path / "browser-recording.webm"
     write_media(recording_path, "webm", audio_codec="libopus", container_options={"live": "1"})
 
-    assert read_audio_duration_seconds(recording_path) is None
+    assert read_audio_duration_seconds(recording_path) == pytest.approx(1.0, abs=0.1)
 
 
 def test_probe_accepts_metadata_that_is_not_utf8(tmp_path: Path) -> None:

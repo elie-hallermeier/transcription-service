@@ -1,6 +1,7 @@
 import subprocess
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 import httpx
 import pytest
@@ -22,7 +23,23 @@ async def serve(app: FastAPI) -> AsyncIterator[httpx.AsyncClient]:
 
 
 @pytest.fixture
-async def client() -> AsyncIterator[httpx.AsyncClient]:
+def media_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    monkeypatch.setenv("MEDIA_DIR", str(tmp_path))
+    return tmp_path
+
+
+@pytest.fixture
+async def client(migrated_database: None, media_dir: Path) -> AsyncIterator[httpx.AsyncClient]:
+    async with serve(create_app()) as client:
+        yield client
+
+
+@pytest.fixture
+async def client_with_small_limits(
+    media_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> AsyncIterator[httpx.AsyncClient]:
+    monkeypatch.setenv("MAX_UPLOAD_BYTES", "100000")
+    monkeypatch.setenv("MAX_DURATION_SECONDS", "1")
     async with serve(create_app()) as client:
         yield client
 

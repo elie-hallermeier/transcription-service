@@ -1,3 +1,7 @@
+import logging
+from pathlib import Path
+from typing import Literal
+
 from pydantic_settings import BaseSettings
 
 
@@ -6,3 +10,11 @@ class Settings(BaseSettings):
     model_id: str = "Systran/faster-whisper-small"
     model_revision: str = "536b0662742c02347bc0e980a01041f333bce120"
     cpu_threads: int = 4
+    media_dir: Path = Path("/data/media")
+    max_upload_bytes: int = 1024**3
+    max_duration_seconds: int = 2 * 60 * 60
+    log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
+
+
+def configure_logging(log_level: str) -> None:
+    logging.basicConfig(level=log_level, format="%(asctime)s %(levelname)s %(name)s: %(message)s")

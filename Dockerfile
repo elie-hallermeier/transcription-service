@@ -16,8 +16,10 @@ ENV PATH="/app/.venv/bin:$PATH"
 CMD ["pytest"]
 
 FROM python:3.12.16-slim-trixie AS runtime
-ENV PYTHONUNBUFFERED=1 PATH="/app/.venv/bin:$PATH"
-RUN useradd --system --uid 10001 app
+ENV PYTHONUNBUFFERED=1 PATH="/app/.venv/bin:$PATH" HF_HOME=/data/models
+RUN useradd --system --uid 10001 app \
+    && mkdir -p /data/media /data/models \
+    && chown app /data/media /data/models
 WORKDIR /app
 COPY --from=build /app/.venv /app/.venv
 COPY alembic.ini ./
