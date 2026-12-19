@@ -211,32 +211,45 @@ couldn't be decoded. The worker log has the details.
 
 ## Assumptions and shortcuts
 
-- **Trusted network.** There is no authentication. Job ids are random UUIDs and there is no
-  endpoint that lists jobs, so a job can only be read by someone who has its id.
-- **Automatic language only.** No language override, translation or speaker labels. Timestamps
-  are per segment, not per word.
-- **One job per worker.** Each worker transcribes one file at a time with 4 threads, which was the
-  fastest setting measured on a laptop. More throughput means more workers.
-- **Crash-only recovery.** There is no graceful shutdown: a stopped worker's job waits up to 60
-  seconds for its lease to expire, then runs again.
-- **The model is downloaded, not built into the image.** The image stays small and the model can
-  change without a rebuild, but the first start needs network.
-- **Uploads are written twice.** FastAPI spools the upload to a temporary file, which is then
-  copied to the media volume.
-- **No cleanup of orphans.** A file saved just before a crash, with no job yet, stays in the
-  volume.
-- **Transcripts are kept forever.** They can't be deleted and don't expire. Uploaded files are
-  deleted once the job completes or fails.
-- **No browser tests.** The web page was checked by hand.
+- **Trusted network, small load.** There is no authentication, HTTPS, rate limit or quota; a
+  proxy in front would add them. Job ids are random UUIDs and no endpoint lists jobs, so only
+  someone who has a job's id can read it. The expected load is a team, not public traffic: one
+  API container, workers scaled by hand, and Postgres as the queue.
+- **Media.** Anything FFmpeg can decode is accepted, checked by its content, not its extension.
+  Only the first audio track is transcribed. The 1 GiB and 2-hour limits (both settings) keep one
+  upload from filling the disk or holding a worker for hours.
+- **CPU and a small model.** Whisper small with int8 weights runs on any laptop without a GPU. On
+  an Apple Silicon laptop it transcribes about 12 times faster than real time (175 s of speech in
+  14 s), so an hour of audio takes about 5 minutes. A larger, more accurate model is one setting
+  away (`MODEL_ID`) but much slower on CPU. Each worker transcribes one file at a time; more
+  throughput means more workers.
+- **Speech, not music.** Voice activity detection skips silence, but music or loud noise can
+  still come out as wrong or invented text.
+- **One language per file.** The language is detected once, from the first 30 seconds, so a file
+  that switches language is transcribed as the first one. There is no language override,
+  translation or speaker labels.
+- **Timestamps per segment.** Each SRT cue is one Whisper segment, usually a sentence. Cues are
+  not split into short subtitle lines, and there are no per-word timestamps.
+- **Progress moves per segment.** It can stay at 0% for the first several seconds of a job. Clients
+  poll the status every second instead of receiving pushed updates.
+- **Crash recovery takes a minute.** If a worker dies mid-job, the job shows `processing` with
+  its progress frozen until its 60-second lease expires, then starts over.
+- **No cancel or delete.** A job runs to the end once uploaded. Uploaded files are deleted once
+  processed; transcripts are kept forever.
+- **Local storage.** Uploads wait on a Docker volume shared by the API and the workers, standing
+  in for object storage, and Postgres runs as a single container without backups.
+- **A page for one job.** The web page follows the current job only; with no accounts there is no
+  history of past jobs. The copy button works on `localhost` or over HTTPS, as browsers require.
+  The page has no automated browser tests; it was checked by hand.
 - **A small golden set.** Nine clips of one speaker reading clean English catch regressions; they
   don't measure accuracy on noisy, accented or non-English audio.
-- **x86_64 is tested in CI, arm64 locally.**
 
 ## What production would add
 
-- Authentication, with jobs owned by users, and rate limits.
+- Authentication, with jobs owned by users and a history per user, HTTPS and rate limits.
 - Object storage (e.g. S3) with uploads going straight to it, instead of a shared volume.
-- Deleting jobs, a retention policy and a sweep for orphaned files.
+- Cancelling and deleting jobs, a retention policy and a sweep for orphaned files.
+- Managed Postgres with backups.
 - GPU workers or a larger model where accuracy matters more than cost.
 - Metrics and alerts: queue depth, job duration, failure rate.
 - Push updates (server-sent events) instead of polling.
