@@ -1,0 +1,54 @@
+x-postgres: &postgres
+  image: postgres:17.12-alpine
+  environment:
+    POSTGRES_USER: transcription
+    POSTGRES_PASSWORD: transcription
+    POSTGRES_DB: transcription
+  healthcheck:
+    test: ["CMD", "pg_isready", "-U", "transcription", "-d", "transcription"]
+    interval: 2s
+    timeout: 5s
+    retries: 30
+
+services:
+  db:
+    <<: *postgres
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+
+  api:
+    build:
+      context: .
+      target: runtime
+    environment:
+      DATABASE_URL: postgresql+asyncpg://transcription:transcription@db:5432/transcription
+    ports:
+      - "${API_PORT:-8000}:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  test-db:
+    <<: *postgres
+    profiles: [test]
+    tmpfs:
+      - /var/lib/postgresql/data
+
+  tests:
+    build:
+      context: .
+      target: test
+    profiles: [test]
+    environment:
+      DATABASE_URL: postgresql+asyncpg://transcription:transcription@test-db:5432/transcription
+    depends_on:
+      test-db:
+        condition: service_healthy
+
+volumes:
+  postgres-data:
