@@ -35,6 +35,18 @@
       width: 100%;
       margin-top: 1rem;
     }
+    #transcript-details a {
+      margin-left: 1rem;
+    }
+    #segments {
+      padding: 0;
+      list-style: none;
+    }
+    #segments span {
+      margin-right: 0.75rem;
+      color: gray;
+      font-variant-numeric: tabular-nums;
+    }
   </style>
 </head>
 <body>
@@ -46,7 +58,18 @@
     </label>
     <progress id="upload-progress" max="1" hidden></progress>
     <p id="status" aria-live="polite"></p>
-    <section id="result" hidden></section>
+    <section id="result" hidden>
+      <div id="transcript-details">
+        <p id="language"></p>
+        <p>
+          <button type="button" id="copy-button">Copy text</button>
+          <a id="download-txt">Download TXT</a>
+          <a id="download-srt">Download SRT</a>
+        </p>
+      </div>
+      <p id="no-speech">No speech was detected.</p>
+      <ol id="segments"></ol>
+    </section>
   </main>
   <script>
     const fileInput = document.getElementById("file-input");
@@ -54,6 +77,14 @@
     const uploadProgress = document.getElementById("upload-progress");
     const statusLine = document.getElementById("status");
     const result = document.getElementById("result");
+    const transcriptDetails = document.getElementById("transcript-details");
+    const languageLine = document.getElementById("language");
+    const copyButton = document.getElementById("copy-button");
+    const downloadTxt = document.getElementById("download-txt");
+    const downloadSrt = document.getElementById("download-srt");
+    const noSpeech = document.getElementById("no-speech");
+    const segmentList = document.getElementById("segments");
+    const languageNames = new Intl.DisplayNames(["en"], { type: "language" });
     let currentUpload = null;
     let currentJobId = null;
 
@@ -138,8 +169,41 @@
     }
 
     function showTranscript(jobId, transcript) {
-      result.textContent = transcript.text;
+      const hasSpeech = transcript.segments.length > 0;
+      transcriptDetails.hidden = !hasSpeech;
+      noSpeech.hidden = hasSpeech;
+      languageLine.textContent = `Language: ${languageNames.of(transcript.language)}`;
+      downloadTxt.href = `/api/transcriptions/${jobId}/transcript?format=txt`;
+      downloadSrt.href = `/api/transcriptions/${jobId}/transcript?format=srt`;
+      copyButton.textContent = "Copy text";
+      copyButton.onclick = async () => {
+        try {
+          await navigator.clipboard.writeText(transcript.text);
+          copyButton.textContent = "Copied";
+        } catch {
+          // Browsers only allow the clipboard on localhost or HTTPS, and may refuse it.
+          copyButton.textContent = "Copy failed: select the text instead";
+        }
+      };
+      segmentList.replaceChildren();
+      for (const segment of transcript.segments) {
+        const time = document.createElement("span");
+        time.textContent = formatTime(segment.start);
+        const item = document.createElement("li");
+        item.append(time, " ", segment.text);
+        segmentList.append(item);
+      }
       result.hidden = false;
+    }
+
+    function formatTime(totalSeconds) {
+      const hours = Math.floor(totalSeconds / 3600);
+      const minutes = Math.floor(totalSeconds / 60) % 60;
+      const seconds = String(Math.floor(totalSeconds) % 60).padStart(2, "0");
+      if (hours > 0) {
+        return `${hours}:${String(minutes).padStart(2, "0")}:${seconds}`;
+      }
+      return `${minutes}:${seconds}`;
     }
 
     fileInput.addEventListener("change", () => {
