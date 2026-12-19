@@ -12,7 +12,8 @@ class Settings(BaseSettings):
     cpu_threads: int = 4
     media_dir: Path = Path("/data/media")
     max_upload_bytes: int = 1024**3
-    max_duration_seconds: int = 2 * 60 * 60
+    # The worker decodes the whole file at once: an hour of audio takes about 4 GB of memory.
+    max_duration_seconds: int = 60 * 60
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
 
 

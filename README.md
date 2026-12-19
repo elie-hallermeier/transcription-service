@@ -9,7 +9,8 @@ worker crash, and the transcript downloads as plain text or SRT subtitles.
 ## Prerequisites
 
 - Docker with Compose v2 (Docker Desktop, or Docker Engine with the Compose plugin)
-- At least 4 GB of memory available to Docker
+- At least 6 GB of memory available to Docker: the worker uses up to about 4 GB, on a one-hour
+  recording
 - An arm64 (e.g. Apple Silicon) or x86_64 machine; no local Python installation is needed
 
 ## Quick start
@@ -38,7 +39,7 @@ It returns `{"status":"ok"}` once the service can reach its database.
 
 ## Using the API
 
-Upload a file (up to 1 GiB and 2 hours of audio):
+Upload a file (up to 1 GiB and 1 hour of audio):
 
 ```bash
 curl -F file=@talk.mp4 http://localhost:8000/api/transcriptions
@@ -76,7 +77,7 @@ Compose runs Postgres and three services built from one image:
 - **migrate** applies the database migrations (Alembic) and exits.
 - **api** (FastAPI) serves the web page and the HTTP API. An upload is rejected before it is read
   if its `Content-Length` is over the limit. The API then saves the file to the shared `media`
-  volume, checks its content with PyAV (it must have an audio track and be at most 2 hours long),
+  volume, checks its content with PyAV (it must have an audio track and be at most 1 hour long),
   and inserts a `queued` job.
 - **worker** takes the oldest queued job with `SELECT … FOR UPDATE SKIP LOCKED`, so several
   workers never take the same job. It transcribes in a background thread and saves the progress
@@ -96,7 +97,7 @@ and voice activity detection, which keeps Whisper from inventing text over silen
 is detected automatically. The model downloads into the `models` volume on the worker's first
 start.
 
-To run more jobs at once, add workers:
+To run more jobs at once, add workers (each uses up to about 4 GB of memory):
 
 ```bash
 docker compose up --build --scale worker=2
@@ -110,7 +111,7 @@ Settings are environment variables:
 |---|---|---|---|
 | `API_PORT` | `8000` | Compose | Port the API is published on |
 | `MAX_UPLOAD_BYTES` | `1073741824` (1 GiB) | api | Largest accepted upload |
-| `MAX_DURATION_SECONDS` | `7200` (2 hours) | api | Longest accepted recording |
+| `MAX_DURATION_SECONDS` | `3600` (1 hour) | api | Longest accepted recording |
 | `MODEL_ID` | `Systran/faster-whisper-small` | worker | Hugging Face model, in CTranslate2 format |
 | `MODEL_REVISION` | `536b0662742c02347bc0e980a01041f333bce120` | worker | Model commit to download |
 | `CPU_THREADS` | `4` | worker | Threads for one transcription |
@@ -201,7 +202,9 @@ API_PORT=8080 docker compose up --build
 running. Check `docker compose logs worker`.
 
 **A job fails with "Processing failed repeatedly."** The worker died three times on that file,
-most likely killed for lack of memory. Give Docker more memory (at least 4 GB).
+most likely killed for lack of memory. The worker needs about 0.6 GB plus 55 MB per minute of
+audio, so about 4 GB for an hour, and each extra worker needs as much again. Give Docker more
+memory, or lower `MAX_DURATION_SECONDS`.
 
 **A job fails with "The file could not be transcribed."** The file passed the upload check but
 couldn't be decoded. The worker log has the details.
@@ -216,8 +219,9 @@ couldn't be decoded. The worker log has the details.
   someone who has a job's id can read it. The expected load is a team, not public traffic: one
   API container, workers scaled by hand, and Postgres as the queue.
 - **Media.** Anything FFmpeg can decode is accepted, checked by its content, not its extension.
-  Only the first audio track is transcribed. The 1 GiB and 2-hour limits (both settings) keep one
-  upload from filling the disk or holding a worker for hours.
+  Only the first audio track is transcribed. The 1 GiB and 1-hour limits (both settings) keep one
+  upload from filling the disk or running the worker out of memory: it decodes the whole file at
+  once, so its memory grows with the length, to about 4 GB for an hour.
 - **CPU and a small model.** Whisper small with int8 weights runs on any laptop without a GPU. On
   an Apple Silicon laptop it transcribes about 12 times faster than real time (175 s of speech in
   14 s), so an hour of audio takes about 5 minutes. A larger, more accurate model is one setting
@@ -250,6 +254,7 @@ couldn't be decoded. The worker log has the details.
 - Object storage (e.g. S3) with uploads going straight to it, instead of a shared volume.
 - Cancelling and deleting jobs, a retention policy and a sweep for orphaned files.
 - Managed Postgres with backups.
+- Transcribing in chunks, so memory stays flat and longer recordings fit.
 - GPU workers or a larger model where accuracy matters more than cost.
 - Metrics and alerts: queue depth, job duration, failure rate.
 - Push updates (server-sent events) instead of polling.

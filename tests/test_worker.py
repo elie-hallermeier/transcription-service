@@ -5,6 +5,7 @@ from pathlib import Path
 from uuid import uuid4
 
 import pytest
+from sqlalchemy.exc import InterfaceError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from transcription_service import jobs, worker
@@ -103,6 +104,26 @@ async def test_progress_is_saved_while_transcribing(
     await processing
 
     assert stored.progress == 0.5
+
+
+async def test_a_failed_heartbeat_does_not_stop_the_job(
+    sessions: async_sessionmaker[AsyncSession], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def lose_the_connection(*args: object) -> bool:
+        raise InterfaceError("UPDATE transcription_jobs", None, Exception("connection is closed"))
+
+    monkeypatch.setattr(worker, "HEARTBEAT_SECONDS", 0.01)
+    monkeypatch.setattr(worker, "record_heartbeat", lose_the_connection)
+    job = await queue_job(sessions, tmp_path)
+    transcriber = HalfwayTranscriber()
+    processing = asyncio.create_task(process_next_job(sessions, transcriber, tmp_path))
+    await asyncio.sleep(0.1)
+    transcriber.finish.set()
+    await processing
+
+    stored = await get_job(sessions, job.id)
+    assert stored is not None
+    assert stored.status == "completed"
 
 
 async def test_a_job_taken_over_by_another_attempt_keeps_its_media(

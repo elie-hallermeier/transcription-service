@@ -85,13 +85,17 @@ async def create_transcription(
     file: UploadFile, sessions: Sessions, settings: AppSettings
 ) -> TranscriptionJobResponse:
     job_id = uuid4()
+    media_path = settings.media_dir / str(job_id)
     await asyncio.to_thread(
-        save_and_validate_upload,
-        file.file,
-        settings.media_dir / str(job_id),
-        settings.max_duration_seconds,
+        save_and_validate_upload, file.file, media_path, settings.max_duration_seconds
     )
-    job = await create_job(sessions, job_id, file.filename or "")
+    # Postgres can't store a NUL byte, and control characters don't belong in a download name.
+    filename = "".join(character for character in file.filename or "" if character.isprintable())
+    try:
+        job = await create_job(sessions, job_id, filename)
+    except Exception:
+        await asyncio.to_thread(media_path.unlink)
+        raise
     return TranscriptionJobResponse.model_validate(job)
 
 
@@ -106,6 +110,8 @@ async def download_transcript(
     job_id: UUID, format: Literal["txt", "srt"], sessions: Sessions
 ) -> PlainTextResponse:
     job = await get_job_or_404(sessions, job_id)
+    if job.status == JobStatus.FAILED:
+        raise HTTPException(status.HTTP_409_CONFLICT, "The job failed, so there is no transcript.")
     if job.status != JobStatus.COMPLETED:
         raise HTTPException(
             status.HTTP_409_CONFLICT, "The transcript will be available once the job is completed."

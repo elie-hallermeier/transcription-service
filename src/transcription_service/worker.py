@@ -4,6 +4,7 @@ import time
 from pathlib import Path
 from uuid import UUID
 
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from transcription_service.config import Settings, configure_logging
@@ -58,7 +59,11 @@ async def process_job(
         done, _ = await asyncio.wait({transcription}, timeout=HEARTBEAT_SECONDS)
         if done:
             break
-        await record_heartbeat(sessions, job, latest_progress)
+        try:
+            await record_heartbeat(sessions, job, latest_progress)
+        except (SQLAlchemyError, OSError) as error:
+            # A database blip shouldn't throw away the transcription; the next tick tries again.
+            logger.warning("Job %s: could not save progress: %s", job.id, error)
 
     try:
         transcript = transcription.result()

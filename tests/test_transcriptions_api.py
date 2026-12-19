@@ -8,7 +8,7 @@ import httpx
 import pytest
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from transcription_service.jobs import claim_next_job, complete_job, create_job
+from transcription_service.jobs import claim_next_job, complete_job, create_job, fail_job
 from transcription_service.transcript_formats import to_srt, to_txt
 from transcription_service.transcription import Transcript, TranscriptSegment
 
@@ -85,6 +85,35 @@ async def test_upload_rejects_a_recording_over_the_duration_limit(
     assert response.status_code == 422
     assert response.json()["detail"].startswith("The recording is too long.")
     assert list(media_dir.iterdir()) == []
+
+
+async def test_upload_keeps_no_file_when_the_job_cannot_be_saved(
+    media_dir: Path, client_without_database: httpx.AsyncClient
+) -> None:
+    with pytest.raises(OSError):
+        await client_without_database.post(
+            "/api/transcriptions", files={"file": ("talk.wav", silent_wav(1))}
+        )
+
+    assert list(media_dir.iterdir()) == []
+
+
+async def test_upload_drops_control_characters_from_the_filename(
+    client: httpx.AsyncClient,
+) -> None:
+    # httpx would escape the NUL byte, so the multipart body is written by hand.
+    body = (
+        b'--boundary\r\nContent-Disposition: form-data; name="file"; filename="talk\x00.wav"'
+        b"\r\n\r\n" + silent_wav(1) + b"\r\n--boundary--\r\n"
+    )
+    response = await client.post(
+        "/api/transcriptions",
+        content=body,
+        headers={"Content-Type": "multipart/form-data; boundary=boundary"},
+    )
+
+    assert response.status_code == 202
+    assert response.json()["filename"] == "talk.wav"
 
 
 async def test_upload_over_the_size_limit_is_rejected(
@@ -171,4 +200,22 @@ async def test_download_before_completion_returns_409(
     assert (response.status_code, response.json()) == (
         409,
         {"detail": "The transcript will be available once the job is completed."},
+    )
+
+
+async def test_download_of_a_failed_job_returns_409(
+    client: httpx.AsyncClient, sessions: async_sessionmaker[AsyncSession]
+) -> None:
+    await create_job(sessions, uuid4(), "talk.mp4")
+    claimed_job = await claim_next_job(sessions)
+    assert claimed_job is not None
+    await fail_job(sessions, claimed_job, "The file could not be transcribed.")
+
+    response = await client.get(
+        f"/api/transcriptions/{claimed_job.id}/transcript", params={"format": "txt"}
+    )
+
+    assert (response.status_code, response.json()) == (
+        409,
+        {"detail": "The job failed, so there is no transcript."},
     )

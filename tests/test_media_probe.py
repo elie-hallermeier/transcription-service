@@ -91,6 +91,18 @@ def test_probe_measures_the_duration_when_the_header_has_none(tmp_path: Path) ->
     assert read_audio_duration_seconds(recording_path) == pytest.approx(1.0, abs=0.1)
 
 
+def test_probe_measures_the_duration_even_when_the_header_states_one(tmp_path: Path) -> None:
+    mp3_path = tmp_path / "speech.mp3"
+    write_media(mp3_path, "mp3", audio_codec="libmp3lame")
+    mp3 = bytearray(mp3_path.read_bytes())
+    # The Info header states the frame count; claim 3 frames, about 0.03 s.
+    frame_count_at = mp3.index(b"Info") + 8
+    mp3[frame_count_at : frame_count_at + 4] = (3).to_bytes(4, "big")
+    mp3_path.write_bytes(mp3)
+
+    assert read_audio_duration_seconds(mp3_path) == pytest.approx(1.0, abs=0.1)
+
+
 def test_probe_accepts_metadata_that_is_not_utf8(tmp_path: Path) -> None:
     audio_path = tmp_path / "tagged.wav"
     write_wav_with_latin1_title(audio_path)

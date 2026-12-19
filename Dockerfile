@@ -18,6 +18,8 @@ CMD ["pytest"]
 
 FROM python:3.12.16-slim-trixie AS runtime
 ENV PYTHONUNBUFFERED=1 PATH="/app/.venv/bin:$PATH" HF_HOME=/data/models
+# onnxruntime, which runs the voice detection, sends usage telemetry to Microsoft unless told not to.
+ENV ORT_DISABLE_TELEMETRY=1
 RUN useradd --system --uid 10001 app \
     && mkdir -p /data/media /data/models \
     && chown app /data/media /data/models
