@@ -3,10 +3,10 @@
 Upload an audio or video file and get back a timestamped transcript. Transcription runs on CPU
 with an open Whisper model from Hugging Face, so no GPU, API keys or paid services are needed.
 
-> **Status:** work in progress, built in steps. So far: an HTTP API to upload a file, follow its
-> progress and download the transcript as TXT or SRT, and a background worker that transcribes
-> uploads with Whisper on CPU. Jobs are stored in Postgres, which also serves as the job queue.
-> The web page comes in a later step.
+> **Status:** work in progress, built in steps. So far: a web page and an HTTP API to upload a
+> file, follow its progress and get the transcript as TXT or SRT, and a background worker that
+> transcribes uploads with Whisper on CPU. Jobs are stored in Postgres, which also serves as the
+> job queue.
 
 ## Prerequisites
 
@@ -26,6 +26,9 @@ reuse it. The worker is ready once its log shows `waiting for jobs`:
 ```bash
 docker compose logs -f worker
 ```
+
+Then open http://localhost:8000 and drop an audio or video file onto the page. It shows the
+progress, then the transcript with its timestamps, a copy button and TXT and SRT downloads.
 
 Check the API in another terminal:
 
@@ -88,6 +91,9 @@ docker compose run --rm --build --no-deps -e API_URL=http://api:8000 tests pytes
 
 The recording is utterance 1272-128104-0000 of
 [LibriSpeech](https://www.openslr.org/12) (CC BY 4.0).
+
+The web page has no automated browser tests: the tests check that it is served and loads nothing
+from other sites, and its behavior was checked by hand in a browser.
 
 ## Troubleshooting
 
