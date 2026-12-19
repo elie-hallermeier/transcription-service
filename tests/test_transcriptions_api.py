@@ -8,7 +8,7 @@ import httpx
 import pytest
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from transcription_service.jobs import claim_next_job, complete_job, create_job
+from transcription_service.jobs import claim_next_job, complete_job, create_job, fail_job
 from transcription_service.transcript_formats import to_srt, to_txt
 from transcription_service.transcription import Transcript, TranscriptSegment
 
@@ -202,3 +202,20 @@ async def test_download_before_completion_returns_409(
         {"detail": "The transcript will be available once the job is completed."},
     )
 
+
+async def test_download_of_a_failed_job_returns_409(
+    client: httpx.AsyncClient, sessions: async_sessionmaker[AsyncSession]
+) -> None:
+    await create_job(sessions, uuid4(), "talk.mp4")
+    claimed_job = await claim_next_job(sessions)
+    assert claimed_job is not None
+    await fail_job(sessions, claimed_job, "The file could not be transcribed.")
+
+    response = await client.get(
+        f"/api/transcriptions/{claimed_job.id}/transcript", params={"format": "txt"}
+    )
+
+    assert (response.status_code, response.json()) == (
+        409,
+        {"detail": "The job failed, so there is no transcript."},
+    )

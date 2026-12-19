@@ -110,6 +110,8 @@ async def download_transcript(
     job_id: UUID, format: Literal["txt", "srt"], sessions: Sessions
 ) -> PlainTextResponse:
     job = await get_job_or_404(sessions, job_id)
+    if job.status == JobStatus.FAILED:
+        raise HTTPException(status.HTTP_409_CONFLICT, "The job failed, so there is no transcript.")
     if job.status != JobStatus.COMPLETED:
         raise HTTPException(
             status.HTTP_409_CONFLICT, "The transcript will be available once the job is completed."
