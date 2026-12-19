@@ -142,7 +142,7 @@ docker compose run --rm --build tests
 Postgres. Remove it afterwards with:
 
 ```bash
-docker compose --profile test down
+docker compose rm --stop --force test-db
 ```
 
 The tests replace the model with a fake, so they run in seconds. The end-to-end test uploads a
@@ -197,6 +197,9 @@ written as gnomes) and contractions (there is written as there's).
 ```bash
 API_PORT=8080 docker compose up --build
 ```
+
+**The worker log asks for an `HF_TOKEN`.** Ignore it: the model is public, and a token only
+raises Hugging Face's download rate limits.
 
 **A job stays `queued`.** The worker is still downloading the model on its first start, or isn't
 running. Check `docker compose logs worker`.
