@@ -3,8 +3,9 @@
 Upload an audio or video file and get back a timestamped transcript. Transcription runs on CPU
 with an open Whisper model from Hugging Face, so no GPU, API keys or paid services are needed.
 
-> **Status:** work in progress, built in steps. This step is the foundation: a FastAPI service
-> with a database health check, running in Docker with Postgres.
+> **Status:** work in progress, built in steps. So far: a FastAPI service with a database health
+> check, running in Docker with Postgres, and the transcription engine (media validation, Whisper
+> transcription on CPU, TXT and SRT output). The upload API and web page come in later steps.
 
 ## Prerequisites
 
