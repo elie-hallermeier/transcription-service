@@ -35,3 +35,13 @@ jobs:
       - run: uv run ruff format --check
       - run: uv run mypy
       - run: uv run pytest
+
+  stack:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker compose up --build --wait
+      - run: docker compose run --rm --no-deps -e API_URL=http://api:8000 tests pytest tests/test_end_to_end.py
+      - run: docker compose run --rm --no-deps -e API_URL=http://api:8000 tests python -m evaluation
+      - if: failure()
+        run: docker compose logs
