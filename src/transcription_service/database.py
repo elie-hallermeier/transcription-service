@@ -49,7 +49,8 @@ class TranscriptionJob(Base):
 
 @asynccontextmanager
 async def open_database(database_url: str) -> AsyncIterator[async_sessionmaker[AsyncSession]]:
-    engine = create_async_engine(database_url)
+    # Checks a pooled connection before use, so a database restart doesn't fail the next query.
+    engine = create_async_engine(database_url, pool_pre_ping=True)
     try:
         yield async_sessionmaker(engine, expire_on_commit=False)
     finally:
