@@ -12,6 +12,7 @@ RUN --mount=type=cache,target=/root/.cache/uv uv sync --locked
 COPY alembic.ini ./
 COPY migrations ./migrations
 COPY tests ./tests
+COPY evaluation ./evaluation
 ENV PATH="/app/.venv/bin:$PATH"
 CMD ["pytest"]
 
