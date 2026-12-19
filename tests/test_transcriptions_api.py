@@ -87,6 +87,35 @@ async def test_upload_rejects_a_recording_over_the_duration_limit(
     assert list(media_dir.iterdir()) == []
 
 
+async def test_upload_keeps_no_file_when_the_job_cannot_be_saved(
+    media_dir: Path, client_without_database: httpx.AsyncClient
+) -> None:
+    with pytest.raises(OSError):
+        await client_without_database.post(
+            "/api/transcriptions", files={"file": ("talk.wav", silent_wav(1))}
+        )
+
+    assert list(media_dir.iterdir()) == []
+
+
+async def test_upload_drops_control_characters_from_the_filename(
+    client: httpx.AsyncClient,
+) -> None:
+    # httpx would escape the NUL byte, so the multipart body is written by hand.
+    body = (
+        b'--boundary\r\nContent-Disposition: form-data; name="file"; filename="talk\x00.wav"'
+        b"\r\n\r\n" + silent_wav(1) + b"\r\n--boundary--\r\n"
+    )
+    response = await client.post(
+        "/api/transcriptions",
+        content=body,
+        headers={"Content-Type": "multipart/form-data; boundary=boundary"},
+    )
+
+    assert response.status_code == 202
+    assert response.json()["filename"] == "talk.wav"
+
+
 async def test_upload_over_the_size_limit_is_rejected(
     client_with_small_limits: httpx.AsyncClient, media_dir: Path
 ) -> None:
@@ -172,3 +201,4 @@ async def test_download_before_completion_returns_409(
         409,
         {"detail": "The transcript will be available once the job is completed."},
     )
+
