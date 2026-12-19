@@ -1,11 +1,16 @@
+import subprocess
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
 import httpx
 import pytest
 from fastapi import FastAPI
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from transcription_service.api import create_app
+from transcription_service.config import Settings
+from transcription_service.database import open_database
 
 
 @asynccontextmanager
@@ -31,3 +36,16 @@ async def client_without_database(
     )
     async with serve(create_app()) as client:
         yield client
+
+
+@pytest.fixture(scope="session")
+def migrated_database() -> None:
+    subprocess.run(["alembic", "upgrade", "head"], check=True)
+
+
+@pytest.fixture
+async def sessions(migrated_database: None) -> AsyncIterator[async_sessionmaker[AsyncSession]]:
+    async with open_database(Settings().database_url) as sessions:
+        async with sessions.begin() as session:
+            await session.execute(text("TRUNCATE transcription_jobs"))
+        yield sessions
