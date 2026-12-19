@@ -3,11 +3,10 @@
 Upload an audio or video file and get back a timestamped transcript. Transcription runs on CPU
 with an open Whisper model from Hugging Face, so no GPU, API keys or paid services are needed.
 
-> **Status:** work in progress, built in steps. So far: a FastAPI service with a database health
-> check, running in Docker with Postgres, the transcription engine (media validation, Whisper
-> transcription on CPU, TXT and SRT output), and transcription jobs stored in Postgres, which also
-> serves as the job queue. Database migrations run automatically on start. The upload API, the
-> worker and the web page come in later steps.
+> **Status:** work in progress, built in steps. So far: an HTTP API to upload a file, follow its
+> progress and download the transcript as TXT or SRT, and a background worker that transcribes
+> uploads with Whisper on CPU. Jobs are stored in Postgres, which also serves as the job queue.
+> The web page comes in a later step.
 
 ## Prerequisites
 
@@ -21,13 +20,47 @@ with an open Whisper model from Hugging Face, so no GPU, API keys or paid servic
 docker compose up --build
 ```
 
-Then, in another terminal:
+The first start downloads the Whisper model (about 490 MB) into a Docker volume; later starts
+reuse it. The worker is ready once its log shows `waiting for jobs`:
+
+```bash
+docker compose logs -f worker
+```
+
+Check the API in another terminal:
 
 ```bash
 curl http://localhost:8000/health
 ```
 
 It returns `{"status":"ok"}` once the service can reach its database.
+
+## Using the API
+
+Upload a file (up to 1 GiB and 2 hours of audio):
+
+```bash
+curl -F file=@talk.mp4 http://localhost:8000/api/transcriptions
+```
+
+The response is the new job, with its `id` and `status` `queued`. Follow its progress:
+
+```bash
+curl http://localhost:8000/api/transcriptions/<id>
+```
+
+The status moves from `queued` to `processing` to `completed` (or `failed`, with an `error`).
+Once completed, the job includes the transcript. Download it as subtitles or plain text:
+
+```bash
+curl -o talk.srt "http://localhost:8000/api/transcriptions/<id>/transcript?format=srt"
+```
+
+```bash
+curl -o talk.txt "http://localhost:8000/api/transcriptions/<id>/transcript?format=txt"
+```
+
+Interactive API docs are at http://localhost:8000/docs.
 
 ## Running the tests
 
@@ -42,6 +75,20 @@ Postgres. Remove it afterwards with:
 docker compose --profile test down
 ```
 
+The end-to-end test uploads a short English recording to the running stack and checks the
+transcript produced by the real model. Start the stack, then run it:
+
+```bash
+docker compose up --build --wait
+```
+
+```bash
+docker compose run --rm --build --no-deps -e API_URL=http://api:8000 tests pytest tests/test_end_to_end.py
+```
+
+The recording is utterance 1272-128104-0000 of
+[LibriSpeech](https://www.openslr.org/12) (CC BY 4.0).
+
 ## Troubleshooting
 
 **Port 8000 is already in use.** Publish the API on another port:
@@ -49,3 +96,6 @@ docker compose --profile test down
 ```bash
 API_PORT=8080 docker compose up --build
 ```
+
+**A job stays `queued`.** The worker is still downloading the model on its first start, or isn't
+running. Check `docker compose logs worker`.
