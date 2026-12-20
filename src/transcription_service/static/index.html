@@ -6,77 +6,332 @@
   <title>Transcription Service</title>
   <style>
     :root {
-      color-scheme: light dark;
+      color-scheme: light;
+      --ink: #1f1b3a;
+      --muted: #5c5877;
+      --accent: #5b4bdb;
+      --accent-dark: #4b3fc4;
+      --line: #d9d1f5;
       font-family: system-ui, sans-serif;
       line-height: 1.5;
+      color: var(--ink);
+    }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background:
+        radial-gradient(60% 55% at 8% 4%, #e2d6ff 0%, transparent 70%),
+        radial-gradient(50% 50% at 94% 6%, #ffd6e6 0%, transparent 70%),
+        radial-gradient(55% 55% at 84% 98%, #cdf1e2 0%, transparent 70%),
+        radial-gradient(45% 45% at 2% 94%, #ffe6ca 0%, transparent 70%),
+        #fbf9ff;
+      background-attachment: fixed;
     }
     main {
-      max-width: 40rem;
-      margin: 3rem auto;
-      padding: 0 1rem;
+      box-sizing: border-box;
+      min-height: 100vh;
+      max-width: 45rem;
+      margin: 0 auto;
+      padding: 4rem 1.5rem;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 1.5rem;
+    }
+    h1 {
+      margin: 0;
+      font-size: 2.5rem;
+      line-height: 1.1;
+      letter-spacing: -0.025em;
+    }
+    button, a {
+      font: inherit;
     }
     #drop-zone {
-      display: block;
-      padding: 2.5rem 1rem;
-      border: 2px dashed gray;
-      border-radius: 0.5rem;
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 0.6rem;
+      padding: 4.5rem 1.5rem;
+      border: 2px dashed #bdb1f2;
+      border-radius: 1.75rem;
+      background: rgb(255 255 255 / 60%);
       text-align: center;
       cursor: pointer;
     }
+    #drop-zone:hover {
+      background: rgb(255 255 255 / 85%);
+    }
     #drop-zone.dragging {
-      border-color: royalblue;
-      background: rgb(65 105 225 / 10%);
+      border: 2px solid var(--accent);
+      background: #efeaff;
+    }
+    #drop-zone:focus-within {
+      outline: 3px solid var(--accent);
+      outline-offset: 3px;
     }
     #file-input {
-      display: block;
-      margin: 1rem auto 0;
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      opacity: 0;
     }
-    progress {
-      width: 100%;
-      margin-top: 1rem;
+    .upload-icon {
+      width: 3.75rem;
+      height: 3.75rem;
+      border-radius: 1.25rem;
+      background: linear-gradient(135deg, #e2d6ff, #ffd6e6);
+      display: flex;
+      align-items: center;
+      justify-content: center;
     }
-    #transcript-details a {
-      margin-left: 1rem;
+    .drop-title {
+      font-size: 1.25rem;
+      font-weight: 600;
+    }
+    .drop-hint {
+      color: var(--muted);
+    }
+    /* Once there is a transcript, the drop zone shrinks to one line so the transcript gets the space. */
+    main[data-stage="done"] #drop-zone {
+      flex-direction: row;
+      flex-wrap: wrap;
+      column-gap: 0.9rem;
+      padding: 0.8rem 1.25rem;
+      border-radius: 1.25rem;
+      text-align: left;
+    }
+    main[data-stage="done"] .upload-icon {
+      width: 2.4rem;
+      height: 2.4rem;
+      border-radius: 0.8rem;
+    }
+    main[data-stage="done"] .drop-title {
+      font-size: 1rem;
+    }
+    main[data-stage="working"] #drop-zone,
+    main:not([data-stage="working"]) #progress,
+    main:not([data-stage="failed"]) #error-message,
+    main:not([data-stage="done"]) #result {
+      display: none;
+    }
+    /* The full drop zone and the progress card share a height, so the heading stays put on the
+       empty page, during a job and after an error. */
+    main:is([data-stage="idle"], [data-stage="failed"]) #drop-zone,
+    #progress {
+      box-sizing: border-box;
+      height: 22.5rem;
+      justify-content: center;
+    }
+    #progress {
+      align-items: center;
+    }
+    .ring {
+      position: relative;
+      width: 18.75rem;
+      height: 18.75rem;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 0.4rem;
+    }
+    .ring svg {
+      position: absolute;
+      inset: 0;
+    }
+    .ring-center {
+      position: absolute;
+      inset: 1.4rem;
+      border-radius: 50%;
+      background: radial-gradient(circle at 30% 25%, rgb(255 255 255 / 95%), rgb(255 255 255 / 40%));
+      box-shadow: 0 30px 70px -36px rgb(91 75 219 / 45%);
+    }
+    #percent, #status {
+      position: relative;
+    }
+    #progress-arc {
+      transition: stroke-dashoffset 0.35s linear;
+    }
+    #percent {
+      font-size: 4rem;
+      line-height: 1;
+      font-weight: 700;
+      letter-spacing: -0.04em;
+      font-variant-numeric: tabular-nums;
+    }
+    #status {
+      max-width: 12rem;
+      font-size: 1.15rem;
+      margin: 0;
+      text-align: center;
+      /* A band as wide as the text, palest at its center, sweeps across it from left to right. */
+      background: linear-gradient(90deg, var(--muted) 37.5%, #d6d1e6 50%, var(--muted) 62.5%);
+      background-size: 400% 100%;
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+      animation: shimmer 4s linear infinite;
+    }
+    @keyframes shimmer {
+      from {
+        background-position: 100% 0;
+      }
+      /* The band waits off to the right before the next pass. */
+      90%, to {
+        background-position: 0 0;
+      }
+    }
+    .card {
+      padding: 1.75rem;
+      border-radius: 1.75rem;
+      background: rgb(255 255 255 / 72%);
+      backdrop-filter: blur(18px);
+      border: 1px solid rgb(255 255 255 / 95%);
+      box-shadow: 0 30px 80px -36px rgb(91 75 219 / 35%);
+      display: flex;
+      flex-direction: column;
+      gap: 1.25rem;
+    }
+    #error-message {
+      color: #b4234f;
+    }
+    #transcript-details {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.9rem;
+    }
+    #transcript-details[hidden] {
+      display: none;
+    }
+    #language {
+      margin: 0;
+      font-weight: 600;
+    }
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+    }
+    .pill {
+      padding: 0.55rem 1.1rem;
+      border-radius: 999px;
+      border: 1px solid var(--line);
+      background: white;
+      color: var(--ink);
+      font-size: 0.875rem;
+      font-weight: 600;
+      text-decoration: none;
+      cursor: pointer;
+    }
+    .pill:hover {
+      background: #f4f0ff;
+    }
+    #copy-button {
+      border-color: var(--accent);
+      background: var(--accent);
+      color: white;
+    }
+    #copy-button:hover {
+      background: var(--accent-dark);
+    }
+    .pill:focus-visible {
+      outline: 3px solid var(--accent);
+      outline-offset: 3px;
+    }
+    #no-speech {
+      margin: 0;
+      color: var(--muted);
     }
     #segments {
+      /* What's left of the screen under the heading, drop zone and buttons, so they stay in view. */
+      max-height: max(15rem, 100vh - 27rem);
+      overflow-y: auto;
+      margin: 0;
       padding: 0;
       list-style: none;
     }
+    #segments li {
+      display: flex;
+      gap: 1rem;
+      align-items: baseline;
+      padding: 0.75rem 0.9rem;
+      border-radius: 0.9rem;
+    }
+    #segments li:hover {
+      background: rgb(239 235 255 / 70%);
+    }
     #segments span {
-      margin-right: 0.75rem;
-      color: gray;
+      flex: none;
+      min-width: 2.5rem;
+      font-family: ui-monospace, monospace;
+      font-size: 0.8rem;
+      color: var(--accent-dark);
       font-variant-numeric: tabular-nums;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      #progress-arc {
+        transition: none;
+      }
+      #status {
+        animation: none;
+      }
     }
   </style>
 </head>
 <body>
-  <main>
+  <main data-stage="idle">
     <h1>Transcribe a recording</h1>
     <label id="drop-zone">
-      Drop an audio or video file here, or click to choose one
-      <input type="file" id="file-input">
+      <input type="file" id="file-input" accept="audio/*,video/*">
+      <span class="upload-icon">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#5b4bdb" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5M5 20h14"/></svg>
+      </span>
+      <span class="drop-title">Drop an audio or video file here</span>
+      <span class="drop-hint">or click to choose one</span>
+      <span id="error-message" aria-live="polite"></span>
     </label>
-    <progress id="upload-progress" max="1" hidden></progress>
-    <p id="status" aria-live="polite"></p>
-    <section id="result" hidden>
+    <section id="progress" class="card">
+      <div class="ring">
+        <svg viewBox="0 0 300 300" aria-hidden="true">
+          <defs>
+            <linearGradient id="ring-colors" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0" stop-color="#7c6cf5"/>
+              <stop offset="1" stop-color="#f27fb5"/>
+            </linearGradient>
+          </defs>
+          <circle cx="150" cy="150" r="132" fill="none" stroke="#ece7ff" stroke-width="10"/>
+          <circle id="progress-arc" cx="150" cy="150" r="132" fill="none" stroke="url(#ring-colors)" stroke-width="10" stroke-linecap="round" pathLength="1" stroke-dasharray="1" stroke-dashoffset="1" transform="rotate(-90 150 150)"/>
+        </svg>
+        <span class="ring-center"></span>
+        <span id="percent">0%</span>
+        <p id="status" aria-live="polite"></p>
+      </div>
+    </section>
+    <section id="result" class="card">
       <div id="transcript-details">
         <p id="language"></p>
-        <p>
-          <button type="button" id="copy-button">Copy text</button>
-          <a id="download-txt">Download TXT</a>
-          <a id="download-srt">Download SRT</a>
-        </p>
+        <div class="actions">
+          <button type="button" id="copy-button" class="pill">Copy text</button>
+          <a id="download-txt" class="pill">Download TXT</a>
+          <a id="download-srt" class="pill">Download SRT</a>
+        </div>
       </div>
       <p id="no-speech">No speech was detected.</p>
-      <ol id="segments"></ol>
+      <ol id="segments" aria-label="Transcript"></ol>
     </section>
   </main>
   <script>
+    const page = document.querySelector("main");
     const fileInput = document.getElementById("file-input");
     const dropZone = document.getElementById("drop-zone");
-    const uploadProgress = document.getElementById("upload-progress");
+    const progressArc = document.getElementById("progress-arc");
+    const percent = document.getElementById("percent");
     const statusLine = document.getElementById("status");
-    const result = document.getElementById("result");
+    const errorMessage = document.getElementById("error-message");
     const transcriptDetails = document.getElementById("transcript-details");
     const languageLine = document.getElementById("language");
     const copyButton = document.getElementById("copy-button");
@@ -95,13 +350,22 @@
       }
     }
 
+    function showProgress(fraction) {
+      progressArc.style.strokeDashoffset = 1 - fraction;
+      percent.textContent = `${Math.round(fraction * 100)}%`;
+    }
+
+    function showError(message) {
+      errorMessage.textContent = message;
+      page.dataset.stage = "failed";
+    }
+
     function uploadFile(file) {
       currentUpload?.abort();
       currentJobId = null;
       history.replaceState(null, "", location.pathname);
-      result.hidden = true;
-      uploadProgress.value = 0;
-      uploadProgress.hidden = false;
+      page.dataset.stage = "working";
+      showProgress(0);
       showStatus("Uploading…");
 
       const form = new FormData();
@@ -110,29 +374,25 @@
       currentUpload = request;
       request.open("POST", "/api/transcriptions");
       request.responseType = "json";
-      request.upload.onprogress = (event) => {
-        uploadProgress.value = event.loaded / event.total;
-      };
+      request.upload.onprogress = (event) => showProgress(event.loaded / event.total);
       request.upload.onload = () => showStatus("Checking the file…");
       request.onload = () => {
-        uploadProgress.hidden = true;
         if (request.status === 202) {
           followJob(request.response.id);
         } else {
           const detail = request.response?.detail;
-          showStatus(typeof detail === "string" ? detail : `The upload failed (HTTP ${request.status}).`);
+          showError(typeof detail === "string" ? detail : `The upload failed (HTTP ${request.status}).`);
         }
       };
-      request.onerror = () => {
-        uploadProgress.hidden = true;
-        showStatus("The upload failed. Check your connection and try again.");
-      };
+      request.onerror = () => showError("The upload failed. Check your connection and try again.");
       request.send(form);
     }
 
     async function followJob(jobId) {
       currentJobId = jobId;
       location.hash = jobId;
+      page.dataset.stage = "working";
+      showProgress(0);
       while (jobId === currentJobId) {
         let response = null;
         try {
@@ -144,7 +404,7 @@
           return;
         }
         if (response?.status === 404 || response?.status === 422) {
-          showStatus("Transcription not found.");
+          showError("Transcription not found.");
           return;
         }
         if (!response?.ok) {
@@ -152,15 +412,15 @@
         } else {
           const job = await response.json();
           if (job.status === "queued") {
-            showStatus("Queued, waiting for a worker");
+            showStatus("Waiting to start…");
           } else if (job.status === "processing") {
-            showStatus(`Transcribing ${Math.round(job.progress * 100)}%`);
+            showStatus("Transcribing…");
+            showProgress(job.progress);
           } else if (job.status === "completed") {
-            showStatus("Done");
             showTranscript(jobId, job.transcript);
             return;
           } else {
-            showStatus(job.error);
+            showError(job.error);
             return;
           }
         }
@@ -190,10 +450,10 @@
         const time = document.createElement("span");
         time.textContent = formatTime(segment.start);
         const item = document.createElement("li");
-        item.append(time, " ", segment.text);
+        item.append(time, segment.text);
         segmentList.append(item);
       }
-      result.hidden = false;
+      page.dataset.stage = "done";
     }
 
     function formatTime(totalSeconds) {

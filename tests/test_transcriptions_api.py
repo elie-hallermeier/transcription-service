@@ -1,4 +1,5 @@
 import io
+import logging
 import wave
 from collections.abc import AsyncIterator, Callable
 from pathlib import Path
@@ -59,6 +60,16 @@ async def test_upload_queues_a_job_and_stores_the_file(
     )
     assert (media_dir / job["id"]).read_bytes() == silent_wav(1)
     assert (await client.get(f"/api/transcriptions/{job['id']}")).json() == job
+
+
+async def test_upload_logs_the_queued_job_and_its_length(
+    client: httpx.AsyncClient, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.INFO)
+
+    response = await client.post("/api/transcriptions", files={"file": ("talk.wav", silent_wav(1))})
+
+    assert f"Job {response.json()['id']} queued: 1.0 s of audio" in caplog.messages
 
 
 async def test_upload_rejects_a_file_that_is_not_media(
