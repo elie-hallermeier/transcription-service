@@ -155,6 +155,7 @@
     }
     #status {
       max-width: 12rem;
+      font-size: 1.15rem;
       margin: 0;
       text-align: center;
       /* A light band sweeps across the text from left to right. */
@@ -406,7 +407,7 @@
           if (job.status === "queued") {
             showStatus("Waiting to start…");
           } else if (job.status === "processing") {
-            showStatus("Transcribing");
+            showStatus("Transcribing…");
             showProgress(job.progress);
           } else if (job.status === "completed") {
             showTranscript(jobId, job.transcript);
