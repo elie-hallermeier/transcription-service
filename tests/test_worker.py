@@ -1,4 +1,6 @@
 import asyncio
+import logging
+import re
 import threading
 from collections.abc import Callable
 from pathlib import Path
@@ -69,6 +71,22 @@ async def test_worker_completes_a_job_and_deletes_its_media(
     assert Transcript.model_validate(stored.transcript) == TRANSCRIPT
     assert transcriber.media_paths == [tmp_path / str(job.id)]
     assert not (tmp_path / str(job.id)).exists()
+
+
+async def test_worker_logs_the_finished_job_with_its_language(
+    sessions: async_sessionmaker[AsyncSession], tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.INFO)
+    job = await queue_job(sessions, tmp_path)
+
+    await process_next_job(sessions, FakeTranscriber(TRANSCRIPT), tmp_path)
+
+    assert any(
+        re.fullmatch(
+            rf"Job {job.id}: transcribed 4\.0 s of audio in \d+\.\d s, language en", message
+        )
+        for message in caplog.messages
+    )
 
 
 async def test_worker_fails_a_job_it_cannot_transcribe(

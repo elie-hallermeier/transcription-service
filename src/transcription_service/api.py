@@ -86,7 +86,7 @@ async def create_transcription(
 ) -> TranscriptionJobResponse:
     job_id = uuid4()
     media_path = settings.media_dir / str(job_id)
-    await asyncio.to_thread(
+    duration_seconds = await asyncio.to_thread(
         save_and_validate_upload, file.file, media_path, settings.max_duration_seconds
     )
     # Postgres can't store a NUL byte, and control characters don't belong in a download name.
@@ -96,6 +96,7 @@ async def create_transcription(
     except Exception:
         await asyncio.to_thread(media_path.unlink)
         raise
+    logger.info("Job %s queued: %.1f s of audio", job.id, duration_seconds)
     return TranscriptionJobResponse.model_validate(job)
 
 
@@ -134,7 +135,9 @@ async def get_job_or_404(
     return job
 
 
-def save_and_validate_upload(upload: BinaryIO, media_path: Path, max_duration_seconds: int) -> None:
+def save_and_validate_upload(
+    upload: BinaryIO, media_path: Path, max_duration_seconds: int
+) -> float:
     with media_path.open("wb") as media_file:
         shutil.copyfileobj(upload, media_file)
     try:
@@ -148,6 +151,7 @@ def save_and_validate_upload(upload: BinaryIO, media_path: Path, max_duration_se
             status.HTTP_422_UNPROCESSABLE_CONTENT,
             f"The recording is too long. The limit is {max_duration_seconds // 60} minutes.",
         )
+    return duration_seconds
 
 
 def create_app() -> FastAPI:

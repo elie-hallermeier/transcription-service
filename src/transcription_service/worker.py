@@ -72,10 +72,11 @@ async def process_job(
         applied = await fail_job(sessions, job, "The file could not be transcribed.")
     else:
         logger.info(
-            "Job %s: transcribed %.1f s of audio in %.1f s",
+            "Job %s: transcribed %.1f s of audio in %.1f s, language %s",
             job.id,
             transcript.duration_seconds,
             time.monotonic() - started_at,
+            transcript.language,
         )
         applied = await complete_job(sessions, job, transcript)
 
