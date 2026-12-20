@@ -93,8 +93,8 @@
     .drop-hint {
       color: var(--muted);
     }
-    /* Once there is a result, the drop zone shrinks to one line so the result gets the space. */
-    main:is([data-stage="done"], [data-stage="failed"]) #drop-zone {
+    /* Once there is a transcript, the drop zone shrinks to one line so the transcript gets the space. */
+    main[data-stage="done"] #drop-zone {
       flex-direction: row;
       flex-wrap: wrap;
       column-gap: 0.9rem;
@@ -102,22 +102,23 @@
       border-radius: 1.25rem;
       text-align: left;
     }
-    main:is([data-stage="done"], [data-stage="failed"]) .upload-icon {
+    main[data-stage="done"] .upload-icon {
       width: 2.4rem;
       height: 2.4rem;
       border-radius: 0.8rem;
     }
-    main:is([data-stage="done"], [data-stage="failed"]) .drop-title {
+    main[data-stage="done"] .drop-title {
       font-size: 1rem;
     }
     main[data-stage="working"] #drop-zone,
     main:not([data-stage="working"]) #progress,
-    main:not([data-stage="failed"]) #error,
+    main:not([data-stage="failed"]) #error-message,
     main:not([data-stage="done"]) #result {
       display: none;
     }
-    /* The empty drop zone and the progress card share a height, so the heading stays put when a job starts. */
-    main[data-stage="idle"] #drop-zone,
+    /* The full drop zone and the progress card share a height, so the heading stays put on the
+       empty page, during a job and after an error. */
+    main:is([data-stage="idle"], [data-stage="failed"]) #drop-zone,
     #progress {
       box-sizing: border-box;
       height: 22.5rem;
@@ -194,7 +195,6 @@
       gap: 1.25rem;
     }
     #error-message {
-      margin: 0;
       color: #b4234f;
     }
     #transcript-details {
@@ -292,6 +292,7 @@
       </span>
       <span class="drop-title">Drop an audio or video file here</span>
       <span class="drop-hint">or click to choose one</span>
+      <span id="error-message" aria-live="polite"></span>
     </label>
     <section id="progress" class="card">
       <div class="ring">
@@ -309,9 +310,6 @@
         <span id="percent">0%</span>
         <p id="status" aria-live="polite"></p>
       </div>
-    </section>
-    <section id="error" class="card">
-      <p id="error-message" aria-live="polite"></p>
     </section>
     <section id="result" class="card">
       <div id="transcript-details">
