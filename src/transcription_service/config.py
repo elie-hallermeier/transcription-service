@@ -19,3 +19,8 @@ class Settings(BaseSettings):
 
 def configure_logging(log_level: str) -> None:
     logging.basicConfig(level=log_level, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    # At INFO, a line per request (the page polls every second) and the model's routine steps
+    # would bury the job events, so these loggers only show warnings then.
+    noisy_level = "WARNING" if log_level == "INFO" else log_level
+    for noisy_logger in ("uvicorn.access", "faster_whisper"):
+        logging.getLogger(noisy_logger).setLevel(noisy_level)
