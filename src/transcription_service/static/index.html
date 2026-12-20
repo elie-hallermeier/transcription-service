@@ -116,6 +116,13 @@
     main:not([data-stage="done"]) #result {
       display: none;
     }
+    /* The empty drop zone and the progress card share a height, so the heading stays put when a job starts. */
+    main[data-stage="idle"] #drop-zone,
+    #progress {
+      box-sizing: border-box;
+      height: 22.5rem;
+      justify-content: center;
+    }
     #progress {
       align-items: center;
     }
@@ -158,18 +165,20 @@
       font-size: 1.15rem;
       margin: 0;
       text-align: center;
-      /* A light band sweeps across the text from left to right. */
-      background: linear-gradient(90deg, var(--muted) 40%, #c9c4dc 50%, var(--muted) 60%);
-      background-size: 300% 100%;
+      /* A band as wide as the text, palest at its center, sweeps across it from left to right. */
+      background: linear-gradient(90deg, var(--muted) 37.5%, #d6d1e6 50%, var(--muted) 62.5%);
+      background-size: 400% 100%;
+      -webkit-background-clip: text;
       background-clip: text;
       color: transparent;
-      animation: shimmer 2.5s linear infinite;
+      animation: shimmer 4s linear infinite;
     }
     @keyframes shimmer {
       from {
         background-position: 100% 0;
       }
-      to {
+      /* The band waits off to the right before the next pass. */
+      90%, to {
         background-position: 0 0;
       }
     }
