@@ -77,6 +77,7 @@ async def health(sessions: Sessions) -> dict[str, str]:
     except (SQLAlchemyError, OSError) as error:
         logger.warning("Database health check failed: %s", error)
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "Database unavailable") from error
+    logger.info("Health check passed")
     return {"status": "ok"}
 
 
