@@ -120,6 +120,8 @@ end-to-end test and the evaluation against it.
 - Cancelling and deleting jobs, a retention policy and a sweep for orphaned files.
 - Managed Postgres with backups.
 - Transcribing in chunks, so memory stays flat and longer recordings fit.
+- Saving the transcript so far with each progress update, so it survives if the worker dies and
+  the next attempt continues from there instead of starting over.
 - GPU workers or a larger model where accuracy matters more than cost.
 - Metrics and alerts: queue depth, job duration, failure rate.
 - Push updates (server-sent events) instead of polling.
